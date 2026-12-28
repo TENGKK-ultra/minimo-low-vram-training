@@ -1,4 +1,6 @@
-# MINIMO · Low-VRAM Training Playbook (FP32-master LLM training on an 8 GB GPU)
+# Accelerating AI Model Training on Low-VRAM, Low-Compute GPUs (8 GB FP32-Master Training Playbook)
+
+**MINIMO · Low-VRAM Training Playbook**: PSA bank rotation (1.50× faster) · optimizer-state CPU offload · lossless width growth 300M→438M · real 8 GB VRAM measurements
 
 > Engineering notes and reference code from training a 287M-parameter Chinese chat model from scratch on a single **RTX 4060 Ti 8 GB**:
 > **PSA bank rotation** (partial FP32-master weight rotation), **optimizer-state CPU offload**, **function-preserving width growth (300M → 438M)**, and measured 8 GB VRAM/throughput data.

@@ -1,4 +1,6 @@
-# MINIMO · Low-VRAM Training Playbook（8GB 显卡上的 FP32 主权重训练实践）
+# 低显存低算力显卡训练 AI 模型加速方式（8GB 显卡 FP32 主权重训练实践）
+
+**MINIMO · Low-VRAM Training Playbook**：分区 FP32 主权重轮换（1.50× 加速）· 优化器状态 CPU 卸载 · 无损宽度扩展 300M→438M · 8GB 显存实战数据
 
 [English](README.en.md) | **中文**
 
