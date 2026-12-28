@@ -7,7 +7,7 @@
 
 > ⚠️ This is an experimental engineering log, not a peer-reviewed paper. Numbers come from small-scale personal ablations (limited seeds / small eval sets). Treat them as reproducible ideas and observations, not final claims.
 
-[中文](README.md) | **English**
+🌐 [中文](README.md) | [English](README.en.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Português](README.pt.md) | [العربية](README.ar.md) | [हिन्दी](README.hi.md) | [Italiano](README.it.md) | [Bahasa Indonesia](README.id.md) | [Türkçe](README.tr.md)
 
 ## ⚡ Headline numbers (TL;DR)
 

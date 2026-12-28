@@ -2,7 +2,7 @@
 
 **MINIMO · Low-VRAM Training Playbook**：分区 FP32 主权重轮换（1.50× 加速）· 优化器状态 CPU 卸载 · 无损宽度扩展 300M→438M · 8GB 显存实战数据
 
-[English](README.en.md) | **中文**
+🌐 [中文](README.md) | [English](README.en.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Português](README.pt.md) | [العربية](README.ar.md) | [हिन्दी](README.hi.md) | [Italiano](README.it.md) | [Bahasa Indonesia](README.id.md) | [Türkçe](README.tr.md)
 
 > 一套在 **RTX 4060 Ti 8GB** 上从零训练 287M 中文小模型时总结的低显存训练工程实践：
 > **分区 FP32 主权重轮换（PSA / Bank Rotation）**、**优化器状态 CPU 卸载（显存搬运）**、
