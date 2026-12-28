@@ -105,6 +105,10 @@ def main():
 
     meta = json.loads((DATA_DIR / "meta.json").read_text(encoding="utf-8"))
     manifest = json.loads((DATA_DIR / "manifest.json").read_text(encoding="utf-8"))
+    samples_per_step = 4  # build_data() 固定每步 4 个样本（[steps][4]）
+    if args.batch * args.accum != samples_per_step:
+        raise SystemExit(f"--batch x --accum must equal {samples_per_step} (sample_index has 4 samples/step); got {args.batch} x {args.accum}")
+    toks_per_step = samples_per_step * args.seq
     sample_index, dom_seq, rot_seq, dom_bank, _, _ = build_data(meta, manifest, args.steps, args.seed, args.seq, run_dir)
     fval = FixedVal(DATA_DIR, meta, args.seq, max(args.eval_per_set_small, args.eval_per_set_full))
     batches_small = fval.batches(args.eval_per_set_small)
@@ -134,7 +138,7 @@ def main():
     status_path = status_dir / "status.json"; status_pub = ROOT / "perf_results" / "psa_rotate_fp32_status.json"
     st = {"schema_version": 1, "pid": os.getpid(), "state": "training", "project": f"MINIMO FP32 轮换 · {tag} · 438M/{args.banks}块/每{args.rotate_every}步",
           "step": 0, "total_steps": args.steps, "loss": None, "tok_s": 0.0, "lr": 0.0, "val_loss": None,
-          "tokens_seen": 0, "tokens_target": args.steps * args.batch * args.accum * args.seq, "size": "V3_B",
+          "tokens_seen": 0, "tokens_target": args.steps * toks_per_step, "size": "V3_B",
           "params": total_params, "tag": tag, "banks": args.banks, "rotate_every": args.rotate_every,
           "offload": args.offload_optimizer, "started_at": time.time(), "updated_at": time.time()}
 
@@ -184,8 +188,10 @@ def main():
                                 "exp_avg_sq": sta["exp_avg_sq"].detach().to("cpu", copy=True)}
                 optim.state[p] = {}
 
+    wall_time = 0.0
     prev_bank = None
     for step in range(args.steps):
+        wall_t0 = time.perf_counter()  # 端到端计时：包含 bank 切换时的 CPU<->GPU 搬运
         if args.mode == "full":
             bi = -1
         else:
@@ -236,24 +242,25 @@ def main():
             del frozen_cpu, active_cpu
         torch.cuda.synchronize()
         train_time += time.perf_counter() - step_t0
+        wall_time += time.perf_counter() - wall_t0
         cur_loss = float(loss_t.item()); report["losses"].append(round(cur_loss, 5))
         step_done = step + 1
         dt = max(1e-6, time.time() - t_start)
-        tok_s = step_done * args.batch * args.accum * args.seq / dt
+        tok_s = step_done * toks_per_step / dt
         rec = {"tag": tag, "step": step_done, "bank": bi, "domain": int(dom_seq[step]), "loss": round(cur_loss, 6),
                "grad_norm": round(float(gn), 4), "lr": round(lr, 8), "train_time_s": round(train_time, 2)}
         jsonl.write(json.dumps(rec, ensure_ascii=False) + "\n"); jsonl.flush()
         eta = int((args.steps - step_done) * train_time / max(1, step_done))
         write_status(step=step_done, loss=round(sum(report["losses"][-25:]) / min(25, len(report["losses"])), 4),
-                     lr=round(lr, 6), tok_s=round(tok_s, 1), tokens_seen=step_done * args.batch * args.accum * args.seq, eta_sec=eta)
+                     lr=round(lr, 6), tok_s=round(tok_s, 1), tokens_seen=step_done * toks_per_step, eta_sec=eta)
         if step_done in eval_steps:
             r = fval.eval(model, batches_small, dev, autocast_bf16=True)
             ev = {"step": step_done, "tokens_seen": step_done * args.batch * args.accum * args.seq,
-                  "train_time_s": round(train_time, 1), "val_mean": r["mean"], "val_sets": r["sets"]}
+                  "train_time_s": round(train_time, 1), "wall_time_s": round(wall_time, 1), "val_mean": r["mean"], "val_sets": r["sets"]}
             report["evals"].append(ev); write_status(val_loss=r["mean"])
             print(f"[{tag}] eval step {step_done}: mean={r['mean']} sets={r['sets']} (train {train_time:.0f}s)", flush=True)
         if step % args.log_every == 0 or step == args.steps - 1:
-            tps = step_done * args.batch * args.accum * args.seq / max(1e-6, train_time)
+            tps = step_done * toks_per_step / max(1e-6, train_time)
             print(f"[{tag}] step {step_done}/{args.steps} bank={bi} loss={cur_loss:.4f} gn={float(gn):.3f} lr={lr:.2e} {tps:.0f} tok/s t={train_time:.0f}s alloc={torch.cuda.memory_allocated()/1024**2:.0f}MB", flush=True)
     jsonl.close()
     if args.mode == "rotate" and prev_bank is not None:
@@ -261,13 +268,17 @@ def main():
     torch.cuda.synchronize()
     report["train_time_s"] = round(train_time, 1)
     report["wall_s"] = round(time.time() - t_start, 1)
-    report["tok_s_train_only"] = round(args.steps * args.batch * args.accum * args.seq / max(1e-6, train_time), 1)
+    report["tok_s_train_only"] = round(args.steps * toks_per_step / max(1e-6, train_time), 1)
+    report["wall_time_s"] = round(wall_time, 1)
+    report["tok_s_e2e"] = round(args.steps * toks_per_step / max(1e-6, wall_time), 1)
+    report["optimizer_state_saved"] = False
+    report["resume_note"] = "final_fp32.pt is FP32 master weights only; not a lossless resume checkpoint (no optimizer state/RNG/data cursor)"
     report["peak_alloc_mb"] = round(torch.cuda.max_memory_allocated() / 1024 ** 2, 1)
     report["peak_reserved_mb"] = round(torch.cuda.max_memory_reserved() / 1024 ** 2, 1)
-    report["tokens_seen"] = args.steps * args.batch * args.accum * args.seq
+    report["tokens_seen"] = args.steps * toks_per_step
     rf = fval.eval(model, batches_full, dev, autocast_bf16=True)
     report["final_full_eval"] = rf
-    print(f"[{tag}] FINAL full eval: {rf} train_s={report['train_time_s']} tok_s={report['tok_s_train_only']} peak={report['peak_alloc_mb']}MB", flush=True)
+    print(f"[{tag}] FINAL full eval: {rf} train_s={report['train_time_s']} tok_s_train_only={report['tok_s_train_only']} wall_s={report['wall_time_s']} tok_s_e2e={report['tok_s_e2e']} peak={report['peak_alloc_mb']}MB", flush=True)
     with (run_dir / f"{tag}_evals.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f); w.writerow(["step", "tokens_seen", "train_time_s", "val_mean"] + [f"val_{k}" for k in fval.keys])
         for ev in report["evals"]:
@@ -282,7 +293,7 @@ def main():
             torch.save({"model_fp32": {k: v.detach().to(torch.float32).cpu() for k, v in model.state_dict().items()},
                         "cfg": cfg.to_dict(), "step": args.steps, "val_sets": rf, "tokens_seen": report["tokens_seen"],
                         "size": "V3_B", "tag": tag, "dtype": "float32", "expansion": ck.get("expansion") or {},
-                        "note": "FP32 master checkpoint (weights); optimizer state not included unless --save-optimizer-state was used",
+                        "note": "FP32 master checkpoint (weights only); optimizer state/RNG/data cursor NOT included -> not a lossless resume checkpoint",
                         "init_from": args.init, "init_weight_dtype": "bf16" if "newinit" in args.init or "minimo_v3" in args.init or "minimo_v2" in args.init else "unknown"}, tmpf)
             os.replace(tmpf, fpf); report["final_fp32_master"] = str(fpf)
         # 2) BF16 部署权重

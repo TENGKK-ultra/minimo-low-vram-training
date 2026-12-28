@@ -1,0 +1,32 @@
+{
+ "seconds": 1800,
+ "results": [
+  {
+   "variant": "rotate_opt_m2",
+   "seconds_target": 1800,
+   "wall_s": 1800.33,
+   "steps": 4787,
+   "tokens": 19607552,
+   "tok_s_wall": 10891.1,
+   "tok_s_step_p50": 10853.8,
+   "tok_s_step_p95": 14645.8,
+   "step_ms_p50": 377.4,
+   "step_ms_p95": 493.2,
+   "pcie_wait_ms_total": 9.3,
+   "pcie_wait_ms_p95": 0.0,
+   "pcie_copy_ms_total": 99378.1,
+   "nv_peak_mem_mb": 4975.0,
+   "peak_alloc_mb": 3766.4,
+   "peak_reserved_mb": 3864.0,
+   "shared_gpu_mb": 4174.0,
+   "cpu_percent_avg": 96.5,
+   "gpu_power_avg_w": 128.3,
+   "joules_per_mtoken": 11780.3,
+   "m2_async": true,
+   "pinned": true,
+   "pcie_bytes_h2d_MB": 646797.5,
+   "pcie_bytes_d2h_MB": 646797.5
+  }
+ ],
+ "note": "short benchmark; not quality equivalence"
+}

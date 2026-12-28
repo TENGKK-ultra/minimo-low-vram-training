@@ -12,7 +12,7 @@
 ## ⚡ Headline numbers (TL;DR)
 
 - **PSA bank rotation (4 banks) — 1.50× throughput**: 300M model **7,698.5 tok/s vs 5,118.6 tok/s full-parameter** (same 5M-token budget, single seed); val loss 4.9618 vs 5.0147. Caveats: (1) this is a per-step **speed/throughput** gain (1/4 parameters updated per step, so faster is expected); (2) loss ≈5 at 5M tokens is very early — it does **not** establish quality equivalence; (3) loss curves at equal compute/token budget and 100M tokens × 3 seeds are not done yet (future work)
-- **M2 single-slot async optimizer-state offload (Engine V0, 438M, 30 warmup + 200 timed steps)**: peak VRAM **6,000.0 → 3,587.8 MiB (-40.2%, saves 2.355 GiB)**, throughput **6,130.8 → 6,147.3 tok/s (100.3%, essentially free)**, median exposed copy wait 0 ms. Only a 200-step benchmark, **no long-run quality validation**; numerics are not bit-identical to M0 (weights max_abs≈0.0116, m/v max≈0.0082, floating/optimizer-path nondeterminism scale; M0 repeat-noise floor not measured)
+- **M2 single-slot async optimizer-state offload (Engine V0, 438M, 30 warmup + 200 timed steps)**: peak VRAM **6,000.0 → 3,587.8 MiB (-40.2%, saves 2.355 GiB)**, throughput **6,130.8 → 6,147.3 tok/s (100.3%, essentially free)**, median exposed copy wait 0 ms ← ⚠️ old measurement bug (Event lacked enable_timing; see errata); throughput/VRAM numbers unaffected. Only a 200-step benchmark, **no long-run quality validation**; numerics are not bit-identical to M0 (weights max_abs≈0.0116, m/v max≈0.0082, floating/optimizer-path nondeterminism scale; M0 repeat-noise floor not measured)
 - **438M FP32-master model fits in 8 GB**: PSA 4 banks, steady-state **6,415 tok/s**, peak **6,000 MB** — no offload needed
 - **The 8 GB trap (suspected WDDM paging)**: a 600M model showed **98.8% GPU utilization but only 77.8 W and 1,749 tok/s** (440M: 5,917 tok/s); **suspected** Windows WDDM shared-memory paging/eviction — no direct paging monitor, inferred from utilization/power/throughput combination → keep ≥1 GB VRAM headroom
 - **Lossless width growth 300M → 438M**: mathematically function-preserving (new down columns are zero); measured loss_diff 0.0 and top-1/top-5 agreement 1.0 (single float measurement, not bitwise identity). 300M→438M has extra=dup, so no zero-init channels; repo code fixes the zero_new>0 case: random small init for gate/up, zero only for new down columns, avoiding a zero-gradient dead zone
@@ -96,11 +96,11 @@ For wider models (e.g., full-parameter FP32 438M or SFT), `psa_rotate_fp32.py` h
 |---|---|---:|---:|---:|---:|---|
 | M0 | All m/v on GPU | 6,130.8 | 6,000.0 | — | 0 | default when VRAM allows |
 | M1 | Single-slot sync | 5,641.9 | 3,587.8 | 2,412.2 MiB (2.355 GiB) | 0 (serial cost ~94 ms/step) | only 92.0% throughput, rejected |
-| **M2** | **Single-slot async** | **6,147.3** | **3,587.8** | **2,412.2 MiB (-40.2%)** | **0** | **recommended memory-saving mode (saves ≥1.5 GiB, ≥95% throughput)** |
+| **M2** | **Single-slot async** | **6,147.3** | **3,587.8** | **2,412.2 MiB (-40.2%)** | 0\* | **recommended memory-saving mode (saves ≥1.5 GiB, ≥95% throughput)** |
 | M3 | Double-slot prefetch | 6,249.9 | 4,519.9 | 1,480.1 MiB | 0 | below 1.5 GiB line; speed candidate |
 | M4 | M3 + GC disabled | 3,322.0 | 6,362.5 | worse | 0 | disabling GC is 54% slower, rejected |
 
-Notes & limitations:
+Notes & limitations (\* exposed-wait column invalid due to missing `enable_timing`; re-measurement needed; see Errata):
 - M2 stores inactive banks' m/v in pinned CPU memory and uses a dedicated copy stream for single-slot async H2D/D2H; average ~0.80 GB/step (185 GB over 230 steps incl. flush), copies overlap compute (median exposed wait 0)
 - **It is a 200-step throughput/VRAM benchmark, not a long-run quality validation**; numerics are not bit-identical to M0 (438M weights max_abs≈0.010–0.0125, mean≈2.7–4.0e-4; m/v max≈0.004–0.0087 — floating/optimizer-path nondeterminism scale; M0 repeat-noise floor not measured, recommended next step)
 - CPU side needs full pinned m/v (~3.5 GB system RAM for 438M)
@@ -157,6 +157,17 @@ Full notes in `docs/CORPUS_PIPELINE.en.md`:
 ```
 
 > Absolute local paths in `code/` were replaced with relative/default paths. You need your own tokenizer, `.bin` (uint16 token) data and CLI arguments to run them.
+
+
+## ⚠️ Known issues & errata (after the 2026-12-28 source review)
+
+1. **M2 "median exposed wait 0 ms" was a measurement bug and is NOT evidence of fully hidden copies**: `engine_v0.py` created `torch.cuda.Event()` without `enable_timing=True`, so `elapsed_time()` raised and was swallowed by `except: pass`; an empty list was reported as 0.0. Fixed in code (`enable_timing=True`; reports `None` + error samples when empty). **Throughput and peak-VRAM numbers come from independent timing and are unaffected**, but exposed wait must be re-measured in a fresh benchmark.
+2. **PSA rotation timing scope**: the old `psa_rotate_fp32.py` ran `offload_bank()/restore_bank()` (synchronous CPU↔GPU copies) before `step_t0`, so with `--offload-optimizer` `tok_s_train_only` excluded transfer cost. It now reports both **tok_s_train_only (pure compute)** and **tok_s_e2e / wall_time_s (end-to-end incl. transfers, logging, saving)**. Our 300M/438M 4-bank results used no offload and are unaffected.
+3. **Pretraining resume step off-by-one**: old `save_full()` stored the 0-based loop variable `step` in `ckpt["step"]` while `tokens_seen` corresponded to `step+1` → resuming repeated a step and misaligned LR/cursor. Fixed to store `st["step"]`, with automatic legacy-ckpt correction on resume (`tokens_seen == (start_step+1)*toks_per_step` → `start_step += 1`).
+4. **Rotation weight checkpoints are not lossless resume checkpoints**: `final_fp32.pt` holds FP32 master weights only (no optimizer state/RNG/data cursor); report now includes `optimizer_state_saved: False` and a note.
+5. **`--batch` in the rotation script**: `build_data()` fixes 4 samples/step (`sample_index[step][4]`), while the old token accounting used `batch×accum×seq` — wrong for non-default batch. The script now requires `batch×accum == 4` at startup and exits otherwise.
+6. **M2 bank-level optimizer step counts**: each bank is a single flattened tensor, so every element in a bank shares the same optimizer `step` counter; `store.bank_step[bi]` records actual updates per bank and is written to the report for checking against the plan.
+7. **Raw experiment data uploaded**: `results/raw/` contains `psa_rotate_fp32_*.json`, `rotate_m2_*.json` (incl. the 30-minute stability benchmark), `verify_rotate_m2.json`, and `ENGINE_V0_REPORT.md` (paths sanitized). **Not yet done**: same-condition BAdam / LISA baselines and time-to-equal-quality comparisons (future work).
 
 ## 8. References
 

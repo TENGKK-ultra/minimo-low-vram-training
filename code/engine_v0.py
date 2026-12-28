@@ -166,6 +166,7 @@ def run_mode(mode, make_model_fn, plan, batch_fn, banks, req_fields, steps=230, 
     copy_stream = torch.cuda.Stream() if mode in ("M2", "M3") else None
     bytes_h2d = bytes_d2h = 0
     exposed_list = []
+    exposed_errors = []
     per_step = []
     # M2 state
     slot_bank = None; slot_dirty = False; update_event = None; ready_event = None; ready_pending = False
@@ -261,16 +262,16 @@ def run_mode(mode, make_model_fn, plan, batch_fn, banks, req_fields, steps=230, 
         active_grads = [p for _, p in all_named if p.requires_grad and p.grad is not None]
         torch.nn.utils.clip_grad_norm_(active_grads, 1.0)
         if mode in ("M2", "M3"):
-            bwd_done = torch.cuda.Event(); bwd_done.record()
+            bwd_done = torch.cuda.Event(enable_timing=True); bwd_done.record()
             if need_wait:
                 if mode == "M2":
                     torch.cuda.current_stream().wait_event(ready_event)
                 else:
                     torch.cuda.current_stream().wait_event(slots[cur_idx]["ready"])
                     slots[cur_idx]["ready_pending"] = False
-                opt_start = torch.cuda.Event(); opt_start.record()
+                opt_start = torch.cuda.Event(enable_timing=True); opt_start.record()
             else:
-                opt_start = torch.cuda.Event(); opt_start.record()
+                opt_start = torch.cuda.Event(enable_timing=True); opt_start.record()
         # optimizer
         if mode == "M0":
             optim.step()
@@ -303,8 +304,10 @@ def run_mode(mode, make_model_fn, plan, batch_fn, banks, req_fields, steps=230, 
         dt = time.perf_counter() - t0
         t_loop += dt
         if mode in ("M2", "M3") and opt_start is not None and bwd_done is not None:
-            try: exposed_list.append(bwd_done.elapsed_time(opt_start) / 1000.0)
-            except Exception: pass
+            try:
+                exposed_list.append(bwd_done.elapsed_time(opt_start) / 1000.0)
+            except Exception as e:
+                exposed_errors.append(str(e))
         if step >= warmup:
             per_step.append(dt)
         write_engine_status(mode, step + 1, steps, float(loss_t), dt, state="training")
@@ -350,7 +353,8 @@ def run_mode(mode, make_model_fn, plan, batch_fn, banks, req_fields, steps=230, 
            "timed_steps": len(per_step), "tok_s_timed": round(len(per_step) * 4096 / max(1e-9, sum(per_step)), 1),
            "step_ms_median": round(float(np.median(per_step)) * 1000, 2) if per_step else None,
            "step_ms_p95": round(float(np.percentile(per_step, 95)) * 1000, 2) if per_step else None,
-           "exposed_wait_ms_median": round(float(np.median(exposed_list)) * 1000, 2) if exposed_list else 0.0,
+           "exposed_wait_ms_median": (round(float(np.median(exposed_list)) * 1000, 2) if exposed_list else None),
+           "exposed_wait_samples": len(exposed_list), "exposed_wait_errors": exposed_errors[:3], "events_enable_timing": True,
            "peak_alloc_mb": round(torch.cuda.max_memory_allocated() / 1024 ** 2, 1),
            "peak_reserved_mb": round(torch.cuda.max_memory_reserved() / 1024 ** 2, 1),
            "h2d_bytes": bytes_h2d, "d2h_bytes": bytes_d2h, "h2d_GB": round(bytes_h2d / 1e9, 3), "d2h_GB": round(bytes_d2h / 1e9, 3),

@@ -18,6 +18,8 @@ English summary at bottom · 下方为中文完整数据
 - **M2 单槽异步**：峰值 3,587.8 MiB（省 2.355 GiB），吞吐 6,147.3（M0 的 100.3%），暴露等待中位 0；每步平均 H2D/D2H ≈0.80 GB（总 185 GB/230 步，含 flush），复制基本与计算重叠
 - M1 同步版吞吐仅 92.0% 被拒；M3 省显存不足 1.5 GiB；M4 关闭 GC 反而慢 54% 被拒
 
+**暴露等待时间勘误**：原报告的「暴露等待中位 0 ms」有测量 bug——`torch.cuda.Event()` 未开 `enable_timing=True`，`elapsed_time()` 抛异常被吞、空列表返回 0；该指标需用修复后的 `engine_v0.py` 重跑才能采信。吞吐（6,130.8 vs 6,147.3）与峰值显存（6,000.0 vs 3,587.8 MiB）来自独立的同步计时统计，不受此 bug 影响。
+
 **数值审计与局限（务必连同结论一起引用）**
 - tiny 模型上 M0–M3 权重与 m/v 逐位一致（0.0）
 - 438M 上 M1–M4 相对 M0：权重 max_abs≈0.010–0.0125、mean≈2.7–4.0e-4；m/v max_abs≈0.004–0.0087、mean≈3.2–4.5e-7；各 bank 更新步数完全一致 [58,57,57,58]。**不是逐位一致**，属 GPU 浮点/优化器路径非确定性量级；**尚未测 M0 重复噪声底线**（建议下一轮补 M0 复跑并设容差）
@@ -38,5 +40,7 @@ Setup: 438M V3_B, b4 4-block plan/sample replay, **30 warmup + 200 timed steps**
 | **M2** | **single-slot async** | **6,147.3** | 647.2 | **3,587.8** | **2,412.2 MiB (-40.2%)** | **0** | **recommended: saves ≥1.5 GiB at ≥95% throughput** |
 | M3 | double-slot prefetch | 6,249.9 | 655.0 | 4,519.9 | 1,480.1 MiB | 0 | below 1.5 GiB line; speed candidate |
 | M4 | M3 + GC disabled | 3,322.0 | 1,203.3 | 6,362.5 | worse | 0 | disabling GC is 54% slower, rejected |
+
+Errata: the original "median exposed wait 0 ms" was a measurement bug (CUDA Events created without `enable_timing=True`; exception swallowed; empty list reported as 0) — re-measure with fixed `engine_v0.py` before trusting that metric. Throughput (6,130.8 vs 6,147.3) and peak VRAM (6,000.0 vs 3,587.8 MiB) come from independent synchronized timing and are unaffected.
 
 Caveats: tiny-model M0–M3 weights/m/v are bit-identical (0.0); on 438M weights max_abs≈0.010–0.0125 (mean≈2.7–4.0e-4), m/v max_abs≈0.004–0.0087 — **not bit-identical**, at GPU floating/optimizer nondeterminism scale; **M0 repeat-noise floor not measured**. This is a **200-step throughput/VRAM benchmark, not a long-run quality validation**. A second short benchmark (`rotate_m2_bench.json`: 180 s, rotate_opt 10,509.8 tok/s / reserved 5,440 MB vs rotate_opt_m2 9,597.5 tok/s / reserved 3,884 MB) shows ~8.7% throughput loss under a different data/config — "no loss" is workload/rotation-period dependent.

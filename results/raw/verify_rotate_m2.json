@@ -1,0 +1,65 @@
+{
+ "plan": [
+  0,
+  1,
+  2,
+  3,
+  0,
+  1,
+  2,
+  3
+ ],
+ "steps": 8,
+ "seq": 256,
+ "accum": 2,
+ "A_vs_B": {
+  "weight_max_abs": 0.0,
+  "weight_change_max": 0.00010281801223754883,
+  "state_diffs": [
+   {
+    "bank": 0,
+    "m_max_abs": 0.0,
+    "v_max_abs": 0.0
+   },
+   {
+    "bank": 1,
+    "m_max_abs": 0.0,
+    "v_max_abs": 0.0
+   },
+   {
+    "bank": 2,
+    "m_max_abs": 0.0,
+    "v_max_abs": 0.0
+   },
+   {
+    "bank": 3,
+    "m_max_abs": 0.0,
+    "v_max_abs": 0.0
+   }
+  ],
+  "m2_bstep": [
+   2,
+   2,
+   2,
+   2
+  ],
+  "a_bstep_first": [
+   2,
+   2,
+   2,
+   2
+  ],
+  "frozen_ok_A": true,
+  "frozen_ok_B": true
+ },
+ "resume": {
+  "weight_max_abs_vs_continuous": 0.0,
+  "bstep_after_resume": [
+   2,
+   2,
+   2,
+   2
+  ],
+  "ok": true
+ }
+}

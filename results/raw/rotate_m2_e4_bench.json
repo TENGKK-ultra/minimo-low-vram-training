@@ -1,0 +1,42 @@
+{
+ "seconds": 150,
+ "results": [
+  {
+   "variant": "rotate_opt",
+   "seconds_target": 150,
+   "wall_s": 150.2,
+   "steps": 388,
+   "tokens": 1589248,
+   "tok_s_wall": 10580.8,
+   "peak_alloc_mb": 5314.6,
+   "peak_reserved_mb": 5440.0,
+   "shared_gpu_mb": 78.0,
+   "cpu_percent_avg": 95.0,
+   "gpu_power_avg_w": 125.9,
+   "joules_per_mtoken": 11898.9,
+   "m2_async": false,
+   "pinned": null,
+   "pcie_bytes_h2d_MB": null,
+   "pcie_bytes_d2h_MB": null
+  },
+  {
+   "variant": "rotate_opt_m2",
+   "seconds_target": 150,
+   "wall_s": 150.04,
+   "steps": 376,
+   "tokens": 1540096,
+   "tok_s_wall": 10264.8,
+   "peak_alloc_mb": 3766.4,
+   "peak_reserved_mb": 3884.0,
+   "shared_gpu_mb": 4174.0,
+   "cpu_percent_avg": 95.1,
+   "gpu_power_avg_w": 124.2,
+   "joules_per_mtoken": 12099.6,
+   "m2_async": true,
+   "pinned": true,
+   "pcie_bytes_h2d_MB": 52199.4,
+   "pcie_bytes_d2h_MB": 52199.4
+  }
+ ],
+ "note": "short benchmark; not quality equivalence"
+}

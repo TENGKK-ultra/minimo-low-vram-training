@@ -121,21 +121,21 @@ def main():
         bf=out/f"{tag}_bf16.pt"; tmp=bf.with_suffix(".tmp")
         torch.save({"model":{k:v.detach().to(torch.bfloat16).cpu() for k,v in model.state_dict().items()},"cfg":cfg.to_dict(),"step":st["step"],"tokens_seen":st["tokens_seen"],"val_loss":st.get("val_loss"),"tag":args.out},tmp); os.replace(tmp,bf)
     def save_full(tag="latest"):
-        ckpt={"model_fp32":{k:v.detach().float().cpu() for k,v in model.state_dict().items()},"optimizer":opt.state_dict(),"cfg":cfg.to_dict(),"step":step,"tokens_seen":st["tokens_seen"],"train_time":train_time,"np_rng":np.random.get_state(),"torch_rng":torch.get_rng_state(),"cuda_rng":torch.cuda.get_rng_state_all() if torch.cuda.is_available() else [],"tag":args.out,"started_at":st.get("started_at"),"order":order.tolist() if order is not None else None,"cursor":int(cursor),"data_epoch":int(data_epoch),"data_chunks":int(len(chunk_starts)),"data_seed":int(args.seed),"lr":float(opt.param_groups[0]["lr"]),"lr_schedule":{"lr":args.lr,"warmup":args.warmup,"min_lr_ratio":args.min_lr_ratio,"total_steps":steps}}
+        ckpt={"model_fp32":{k:v.detach().float().cpu() for k,v in model.state_dict().items()},"optimizer":opt.state_dict(),"cfg":cfg.to_dict(),"step":int(st["step"]),"tokens_seen":st["tokens_seen"],"train_time":train_time,"np_rng":np.random.get_state(),"torch_rng":torch.get_rng_state(),"cuda_rng":torch.cuda.get_rng_state_all() if torch.cuda.is_available() else [],"tag":args.out,"started_at":st.get("started_at"),"order":order.tolist() if order is not None else None,"cursor":int(cursor),"data_epoch":int(data_epoch),"data_chunks":int(len(chunk_starts)),"data_seed":int(args.seed),"lr":float(opt.param_groups[0]["lr"]),"lr_schedule":{"lr":args.lr,"warmup":args.warmup,"min_lr_ratio":args.min_lr_ratio,"total_steps":steps}}
         latest=out/"full_resume_latest.pt"
         if tag=="last":
             fp=out/"full_resume_last.pt"; tmp=out/"full_resume_last.tmp"; torch.save(ckpt,tmp); os.replace(tmp,fp)
             try:
                 ltmp=out/"full_resume_latest.tmp"; shutil.copyfile(fp,ltmp); os.replace(ltmp,latest)
             except Exception as e: log(f"[full_resume] latest copy failed {e}")
-            log(f"[full_resume] step={step} tokens_seen={st['tokens_seen']} saved last (kept last + latest copy)")
+            log(f"[full_resume] step={st['step']} tokens_seen={st['tokens_seen']} saved last (kept last + latest copy)")
         else:
             tmp=out/"full_resume_latest.tmp"; torch.save(ckpt,tmp)
             if latest.exists():
                 try: os.replace(latest,out/"full_resume_prev.pt")
                 except Exception: pass
             os.replace(tmp,latest)
-            log(f"[full_resume] step={step} tokens_seen={st['tokens_seen']} saved latest")
+            log(f"[full_resume] step={st['step']} tokens_seen={st['tokens_seen']} saved latest")
     def evaluate(n_batches=8):
         model.eval(); losses=[]; rng=np.random.default_rng(123)
         with torch.no_grad():
@@ -149,6 +149,7 @@ def main():
                 losses.append(float(loss.item()))
         model.train(); return round(sum(losses)/len(losses),4)
     save_tokens=[int(x) for x in args.save_tokens.split(",") if x.strip()]
+    toks_per_step=args.batch*args.accum*args.seq
     start_step=0; train_time=0.0
     data_epoch=0; cursor=0; order=None
     if args.resume:
@@ -157,6 +158,10 @@ def main():
         if rck.get("optimizer"): opt.load_state_dict(rck["optimizer"])
         start_step=int(rck.get("step",0)); train_time=float(rck.get("train_time",0.0))
         st["step"]=start_step; st["tokens_seen"]=int(rck.get("tokens_seen",0))
+        # 兼容旧版断点：旧 save_full 把 0-based 循环变量 step 存进 ckpt["step"]（比已完成步数少 1）
+        if st["tokens_seen"] > 0 and st["tokens_seen"] == (start_step + 1) * toks_per_step:
+            start_step += 1; st["step"] = start_step
+            log(f"[resume] legacy off-by-one step fixed -> {start_step}")
         data_epoch=int(rck.get("data_epoch",0)); cursor=int(rck.get("cursor",0))
         if rck.get("order") is not None and int(rck.get("data_chunks",0))==len(chunk_starts):
             order=np.asarray(rck["order"], dtype=np.int64)
