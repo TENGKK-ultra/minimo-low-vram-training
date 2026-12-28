@@ -1,5 +1,7 @@
 # PSA 分区 FP32 主权重轮换（Bank Rotation）
 
+[English](PSA_BANK_ROTATION.en.md) | **中文**
+
 ## 思路
 
 在 8GB 显存上训练 287M 参数、保留 **FP32 主权重**时，标准全参 AdamW 需要同时驻留：

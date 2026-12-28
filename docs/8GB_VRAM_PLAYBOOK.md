@@ -1,5 +1,7 @@
 # 8GB 显卡训练实战笔记（RTX 4060 Ti / Windows 11 / PyTorch 2.x）
 
+[English](8GB_VRAM_PLAYBOOK.en.md) | **中文**
+
 ## 硬件与环境
 
 - GPU：NVIDIA RTX 4060 Ti 8GB（Ada，88 TFLOPS BF16 标称）

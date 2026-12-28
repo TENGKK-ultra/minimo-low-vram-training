@@ -1,5 +1,7 @@
 # 语料管线（MINIMO / 本地中文小模型）
 
+[English](CORPUS_PIPELINE.en.md) | **中文**
+
 ## 目标
 
 为 287M 中文对话小模型构建可审计的中英混合预训练语料 + SFT 语料。原则：
