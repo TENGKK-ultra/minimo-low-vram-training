@@ -6,6 +6,8 @@
 
 > ⚠️ Catatan rekayasa eksperimental, bukan paper peer-reviewed. Angka berasal dari ablation pribadi skala kecil (sedikit seed / set evaluasi kecil). Anggap sebagai ide yang dapat direproduksi, bukan klaim akhir.
 
+> 📌 详细修正与 M2 异步卸载结果见 [README.en.md](README.en.md) / [README.md](README.md)（本页为摘要翻译）。
+
 ## ⚡ Angka kecepatan utama (TL;DR)
 
 - **Rotasi bank PSA (4 bank)**: model 300M **7.698,5 tok/s vs 5.118,6 tok/s dengan semua parameter → 1,50× lebih cepat**, dengan val loss sedikit lebih baik (4,9618 vs 5,0147), puncak VRAM 4.056 MB

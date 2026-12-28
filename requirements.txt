@@ -1,0 +1,5 @@
+# Core runtime used in our experiments (pin to your own tested versions if you run long jobs)
+torch>=2.4
+numpy>=1.26
+# Optional, used by benchmark/offload scripts:
+psutil>=5.9

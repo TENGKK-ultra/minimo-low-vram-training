@@ -6,6 +6,8 @@
 
 > ⚠️ Experimentelles Ingenieurprotokoll, kein peer-reviewtes Paper. Die Zahlen stammen aus kleinen persönlichen Ablationen (wenige Seeds / kleine Evaluierungssets). Als reproduzierbare Ideen zu verstehen, nicht als endgültige Aussagen.
 
+> 📌 详细修正与 M2 异步卸载结果见 [README.en.md](README.en.md) / [README.md](README.md)（本页为摘要翻译）。
+
 ## ⚡ Kernzahlen (TL;DR)
 
 - **PSA-Bank-Rotation (4 Banken)**: 300M-Modell **7.698,5 tok/s gegenüber 5.118,6 tok/s mit allen Parametern → 1,50× schneller**, mit etwas besserer Validierungs-Loss (4,9618 vs. 5,0147) bei 4.056 MB Spitzen-VRAM

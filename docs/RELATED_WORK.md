@@ -6,6 +6,8 @@
 
 | 工作 | 机构/作者 | 与本项目关系 |
 |---|---|---|
+| **LISA: Layerwise Importance Sampling for Memory-Efficient Large Language Model Fine-Tuning**（Liu, Pi, Zhang, Diao, Pan 等，NeurIPS 2024）[arXiv:2403.17919](https://arxiv.org/abs/2403.17919) | — | 随机冻结大多数中间层做逐层重要性采样（Layerwise Importance Sampled AdamW），与我们的随机 bank 轮换最接近；区别：我们按固定层数均分为 bank、保留 FP32 master、并支持 bank 级优化器状态 CPU/异步卸载 |
+| **BAdam: A Memory Efficient Full Parameter Optimization Method for Large Language Models**（Luo, Yu, Li，NeurIPS 2024）[论文](https://proceedings.neurips.cc/paper_files/paper/2024/file/2c570b0f9938c7a58a612e5b00af9cc0-Paper-Conference.pdf) | 北京大学等 | 块坐标下降 + Adam，每次只优化一个块（全参数、内存高效）；区别：BAdam 关注微调、按块串行优化且不涉及异步 CPU 状态搬运；我们面向从零/续训与 8GB 消费级卡 |
 | **ZeRO: Memory Optimizations Toward Training Trillion Parameter Models**（Rajbhandari et al., SC 2020）[arXiv:1910.02054](https://arxiv.org/abs/1910.02054) / [DeepSpeed](https://github.com/microsoft/DeepSpeed) | Microsoft Research | 参数/梯度/优化器分片与 **ZeRO-Offload** 把状态放到 CPU 内存。我们的 `--offload-optimizer` 思路与之相近，但粒度是**单卡按层 bank**，不是跨卡分片 |
 | **PyTorch FSDP** | Meta / PyTorch | 数据并行分片；单卡 8GB 场景不适用，仅作对照 |
 | **GaLore: Memory-Efficient LLM Training by Gradient Low-Rank Projection**（Zhao et al., ICML 2024）[arXiv:2403.03507](https://arxiv.org/abs/2403.03507) | Caltech 等 | 用低秩投影压缩梯度/优化器；我们保留全秩、每次只优化 1/B 参数块，实现更直接 |

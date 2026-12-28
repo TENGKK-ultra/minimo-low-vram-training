@@ -7,7 +7,7 @@ eval / infer_cuda 等现有部署代码不需要改。
 数学约定（SwiGLU y = down( silu(gate(x)) * up(x) )）：
   复制每个旧通道 i -> 旧通道 i（保留 r 倍 down 权重）+ 新通道 i（继承 1-r 倍 down 权重）
   y_new = r*W_old*f(x) + (1-r)*W_old*f(x) = W_old*f(x) = y_old   （r + (1-r) = 1）
-新增通道的顺序：前 hidden_old 通道=旧通道副本，后 hidden_new-hidden_old 通道=零初始化
+新增通道的顺序：前 hidden_old 通道=旧通道副本；后段 zero_new=extra-dup 通道：gate/up 随机小初始化、down 新列为 0（函数保持且避免零梯度死区）
 （V3_C 里 FFN 扩容部分；GPT 方案 B 的 2816->4864 正好是 2816 旧 + 2048 复制）。
 
 新增 Transformer 层（V3_C +4 层）：复制相邻层（前一层），并把 o_proj / down_proj 置零，
@@ -101,7 +101,8 @@ def merge_ffn_inplace(model: TrinityLM) -> TrinityLM:
 # 函数保持型扩容：V2 300M -> V3_B / V3_C
 # ----------------------------------------------------------------------------
 def _expand_ffn_state(sd: dict, prefix: str, old_h: int, new_h: int, split_ratio: float,
-                      r_vec: Optional[torch.Tensor] = None):
+                      r_vec: Optional[torch.Tensor] = None,
+                      zero_new_init_std: float = 0.02, zero_new_seed: int = 1234):
     """按拆分比例把一层 FFN 的权重从 old_h 扩到 new_h（复制前 old_h 通道）。
 
     r_vec: 可选 [dup] 每通道拆分比例（对称性破坏初始化）。给定时用残差法：
@@ -117,8 +118,19 @@ def _expand_ffn_state(sd: dict, prefix: str, old_h: int, new_h: int, split_ratio
     # 布局：[旧通道 0..old_h-1] [复制通道 0..dup-1] [零初始化通道]
     # 被复制通道：旧通道 down 列乘 r，新通道 down 列 = (1-r)*旧列（或残差法），gate/up 相同 -> 输出和不变
     # 未被复制通道：权重原样保留
-    g_new = torch.cat([g, g[:dup], torch.zeros(zero_new, g.shape[1], dtype=g.dtype, device=g.device)], dim=0)
-    u_new = torch.cat([u, u[:dup], torch.zeros(zero_new, u.shape[1], dtype=u.dtype, device=u.device)], dim=0)
+    # zero_new 通道：gate/up 随机小初始化（打破对称），仅 down 新列为 0。
+    # 旧实现把 gate/up/down 全置 0 会造成死区：silu(0)*0=0 且 down 列=0 -> 该通道梯度永远为 0。
+    # 现在 down 列仍为 0 -> 函数输出精确保持；第 1 步 down 新列即有非零梯度，随后 gate/up 也能获得梯度。
+    if zero_new > 0:
+        gg = torch.Generator().manual_seed(int(zero_new_seed))
+        ug = torch.Generator().manual_seed(int(zero_new_seed) + 7919)
+        g_zero = (torch.randn(zero_new, g.shape[1], generator=gg, dtype=torch.float32) * float(zero_new_init_std)).to(dtype=g.dtype, device=g.device)
+        u_zero = (torch.randn(zero_new, u.shape[1], generator=ug, dtype=torch.float32) * float(zero_new_init_std)).to(dtype=u.dtype, device=u.device)
+    else:
+        g_zero = torch.zeros(0, g.shape[1], dtype=g.dtype, device=g.device)
+        u_zero = torch.zeros(0, u.shape[1], dtype=u.dtype, device=u.device)
+    g_new = torch.cat([g, g[:dup], g_zero], dim=0)
+    u_new = torch.cat([u, u[:dup], u_zero], dim=0)
     if r_vec is None:
         r = split_ratio
         d_old = d.clone()
@@ -197,7 +209,7 @@ def build_v3_state_dict(v2_sd: Dict[str, torch.Tensor], base_cfg: ModelConfig, t
             dup = min(new_h - old_h, old_h)
             gg = torch.Generator().manual_seed(sym_seed + oi)
             r_vec = torch.empty(dup, dtype=torch.float32).uniform_(sym_range[0], sym_range[1], generator=gg)
-        g, u, d = _expand_ffn_state(v2_sd, p_old + "mlp.", old_h, new_h, split_ratio, r_vec=r_vec)
+        g, u, d = _expand_ffn_state(v2_sd, p_old + "mlp.", old_h, new_h, split_ratio, r_vec=r_vec, zero_new_init_std=new_init_std, zero_new_seed=new_init_seed + oi)
         if init_mode == "new":
             extra = new_h - old_h
             g_old = v2_sd[p_old + "mlp.gate_proj.weight"]; u_old = v2_sd[p_old + "mlp.up_proj.weight"]

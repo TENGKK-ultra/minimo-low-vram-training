@@ -4,8 +4,8 @@
 
 ## Idea
 
-Training a 287M model with **FP32 master weights** on an 8 GB GPU normally requires keeping everything resident:
-- FP32 master (~1.1–2.2 GB), BF16 compute weights (~0.55 GB), FP32 gradients (~1.1 GB full), AdamW moments (FP32, ~2× params), activations (~1.8 GB at seq=1024, micro-batch 2).
+Training a 287M model (287,363,072 params) with **FP32 master weights** on an 8 GB GPU normally requires keeping everything resident (theoretical):
+- FP32 master: **1.149 GB** (1.07 GiB, parameters only); BF16 compute weights (if a full copy is resident): 0.575 GB; FP32 gradients: 1.149 GB full (~0.287 GB with 1/4 bank active); AdamW first/second moments: 1.149 GB each (FP32); activations: ~1.8 GB at seq=1024, micro-batch 2; CUDA context + desktop: ~1.0–1.5 GB (not included in the 5.75 GB weights+grads+moments total above).
 
 Exceeding 8 GB triggers Windows WDDM shared-memory paging: `utilization=98.8%` but `power=77.8 W` and throughput drops from 5,917 to 1,749 tok/s.
 
@@ -16,7 +16,11 @@ Exceeding 8 GB triggers Windows WDDM shared-memory paging: `utilization=98.8%` b
 3. Every `rotate_every` steps, switch to the next bank in a random permutation.
 4. Master weights stay FP32 throughout; compute uses BF16 autocast.
 
-Result: gradients/moments only for 1/B of parameters → much lower memory; backward compute also scales down, giving ~1.5× throughput on 300M/438M (table below).
+Benefits, stated precisely:
+- **Forward still runs the full model**; frozen banks take part in forward and propagate input gradients, they just get no parameter gradients and no updates.
+- **Gradients** are only allocated/computed for the active bank (~1/B) → the main memory saving.
+- **Optimizer moments**: without `--offload-optimizer`, AdamW states are lazily created when a bank is first active and stay on GPU (after one full cycle, all banks have resident moments); with `--offload-optimizer`, inactive banks' moments live on CPU and only ~1/B stays on GPU (async variant: see `docs/ENGINE_V0_M2.md`, M2 saves 40.2% VRAM at 100.3% throughput).
+- 1/4 of parameters are updated per step, so the **1.50× is a throughput/per-step speed gain** (expected), not proven quality equivalence; the 5M-token single-seed val difference (4.9618 vs 5.0147) is an early observation (loss still ≈5). Equal-budget / equal-time loss curves at 100M tokens × 3 seeds are not done yet.
 
 ## Implementation (`code/psa_rotate_fp32.py`)
 
@@ -38,6 +42,7 @@ Result: gradients/moments only for 1/B of parameters → much lower memory; back
 | RotFP32_438M_b4_e32 | 4 | 32 | 809.3 | 6,174.6 | 6,000 | 5.01726 |
 
 Takeaways (small-scale, preliminary):
-- 300M rotation is 1.50× faster than full-parameter training with slightly better val.
+- 300M rotation has 1.50× higher **throughput** than full-parameter training; 5M-token single-seed val 4.9618 vs 5.0147, but loss≈5 is early — **not a quality-equivalence claim**.
 - 438M: 4 banks faster than 8/16; FP32-master fits within 8 GB (peak 6 GB).
-- Rotation period 1 vs 32 shows no clear difference at 5M tokens; needs larger-scale validation.
+- Rotation period 1 vs 32 shows no clear difference at 5M tokens; larger-scale validation (≥100M tokens, ≥3 seeds, loss vs equal time/tokens) still needed.
+- The memory saving (300M: 5,217→4,056 MB, -22.3%) comes from ~1/B gradient memory, not fewer moments (unless `--offload-optimizer`).

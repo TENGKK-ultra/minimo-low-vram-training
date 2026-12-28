@@ -6,6 +6,8 @@
 
 > ⚠️ Deneysel mühendislik kaydı, hakemli makale değil. Sayılar küçük ölçekli kişisel deneylerden (az seed / küçük değerlendirme setleri) gelir. Tekrarlanabilir fikirler olarak alın, kesin iddia olarak değil.
 
+> 📌 详细修正与 M2 异步卸载结果见 [README.en.md](README.en.md) / [README.md](README.md)（本页为摘要翻译）。
+
 ## ⚡ Öne çıkan hız sayıları (TL;DR)
 
 - **PSA bank rotasyonu (4 bank)**: 300M model **7.698,5 tok/s, tüm parametrelerde 5.118,6 tok/s → 1,50× daha hızlı**, val loss hafifçe daha iyi (4,9618 vs 5,0147), tepe VRAM 4.056 MB

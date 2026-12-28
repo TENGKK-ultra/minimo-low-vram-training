@@ -6,6 +6,8 @@
 
 > ⚠️ Journal d'ingénierie expérimental, pas un article évalué par les pairs. Les chiffres proviennent d'ablations personnelles à petite échelle (peu de graines / petits jeux d'évaluation). À prendre comme des idées reproductibles, pas comme des affirmations définitives.
 
+> 📌 详细修正与 M2 异步卸载结果见 [README.en.md](README.en.md) / [README.md](README.md)（本页为摘要翻译）。
+
 ## ⚡ Chiffres clés (TL;DR)
 
 - **Rotation de bancs PSA (4 bancs)** : modèle 300M **7 698,5 tok/s contre 5 118,6 tok/s en tous paramètres → 1,50× plus rapide**, avec une perte de validation légèrement meilleure (4,9618 vs 5,0147), 4 056 Mo de VRAM en pointe
